@@ -15,11 +15,11 @@ import requests
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-CONFIG_DIR = Path.home() / ".teslareceipts"
-CONFIG_PATH = CONFIG_DIR / "config.json"
-TOKENS_PATH = CONFIG_DIR / "tokens.json"
-PRIVATE_KEY_PATH = CONFIG_DIR / "private_key.pem"
-PUBLIC_KEY_PATH = CONFIG_DIR / "public_key.pem"
+SCRIPT_DIR = Path(__file__).parent.resolve()
+CREDENTIALS_PATH = SCRIPT_DIR / "credentials.json"
+TOKENS_PATH = SCRIPT_DIR / "tokens.json"
+PRIVATE_KEY_PATH = SCRIPT_DIR / "private_key.pem"
+PUBLIC_KEY_PATH = SCRIPT_DIR / "public-key.pem"
 
 AUTH_URL = "https://auth.tesla.com/oauth2/v3/authorize"
 TOKEN_URL = "https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token"
@@ -32,15 +32,18 @@ REGIONS = {
 
 
 def load_config() -> dict:
-    if not CONFIG_PATH.exists():
-        sys.exit(f"No config at {CONFIG_PATH}. Run: tesla_receipts.py init")
-    return json.loads(CONFIG_PATH.read_text())
-
-
-def save_config(cfg: dict) -> None:
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    CONFIG_PATH.write_text(json.dumps(cfg, indent=2))
-    os.chmod(CONFIG_PATH, 0o600)
+    if not CREDENTIALS_PATH.exists():
+        sys.exit(
+            f"No credentials at {CREDENTIALS_PATH}.\n"
+            f"Copy credentials.example.json -> credentials.json and fill it in."
+        )
+    cfg = json.loads(CREDENTIALS_PATH.read_text())
+    missing = [k for k in ("client_id", "client_secret", "domain", "redirect_uri", "region") if not cfg.get(k)]
+    if missing:
+        sys.exit(f"credentials.json is missing: {', '.join(missing)}")
+    if cfg["region"] not in REGIONS:
+        sys.exit(f"region must be one of {list(REGIONS)}")
+    return cfg
 
 
 def load_tokens() -> dict | None:
@@ -50,7 +53,6 @@ def load_tokens() -> dict | None:
 
 
 def save_tokens(tokens: dict) -> None:
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     TOKENS_PATH.write_text(json.dumps(tokens, indent=2))
     os.chmod(TOKENS_PATH, 0o600)
 
@@ -59,82 +61,73 @@ def base_url(cfg: dict) -> str:
     return REGIONS[cfg["region"]]
 
 
-def cmd_init(_args: argparse.Namespace) -> None:
-    print("Creating config. Values come from your developer.tesla.com app.\n")
-    cfg = {
-        "client_id": input("client_id: ").strip(),
-        "client_secret": input("client_secret: ").strip(),
-        "domain": input("domain (e.g. martinot.ca): ").strip(),
-        "redirect_uri": input("redirect_uri (e.g. https://martinot.ca/tesla): ").strip(),
-        "region": (input("region [na/eu] (default na): ").strip().lower() or "na"),
-    }
-    if cfg["region"] not in REGIONS:
-        sys.exit(f"region must be one of {list(REGIONS)}")
-    save_config(cfg)
-    print(f"\nWrote {CONFIG_PATH}")
-    print("Next: tesla_receipts.py register")
-
-
-def _ensure_keypair() -> str:
-    if PRIVATE_KEY_PATH.exists() and PUBLIC_KEY_PATH.exists():
-        return PUBLIC_KEY_PATH.read_text()
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    priv = ec.generate_private_key(ec.SECP256R1())
-    PRIVATE_KEY_PATH.write_bytes(
-        priv.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.PKCS8,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
-    )
-    os.chmod(PRIVATE_KEY_PATH, 0o600)
-    pub_pem = priv.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    )
-    PUBLIC_KEY_PATH.write_bytes(pub_pem)
-    print(f"Generated EC keypair in {CONFIG_DIR}")
-    return pub_pem.decode()
-
-
-def cmd_register(_args: argparse.Namespace) -> None:
+def cmd_keygen(_args: argparse.Namespace) -> None:
     cfg = load_config()
-    public_pem = _ensure_keypair()
-    target_url = (
-        f"https://{cfg['domain']}/.well-known/appspecific/com.tesla.3p.public-key.pem"
-    )
+    if PRIVATE_KEY_PATH.exists() and PUBLIC_KEY_PATH.exists():
+        print(f"Keypair already exists at {PRIVATE_KEY_PATH} and {PUBLIC_KEY_PATH}.")
+        print("Delete both files first if you want to regenerate.")
+    else:
+        priv = ec.generate_private_key(ec.SECP256R1())
+        PRIVATE_KEY_PATH.write_bytes(
+            priv.private_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PrivateFormat.PKCS8,
+                encryption_algorithm=serialization.NoEncryption(),
+            )
+        )
+        os.chmod(PRIVATE_KEY_PATH, 0o600)
+        PUBLIC_KEY_PATH.write_bytes(
+            priv.public_key().public_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+        )
+        print(f"Wrote {PRIVATE_KEY_PATH} (keep secret)")
+        print(f"Wrote {PUBLIC_KEY_PATH}  (host this)")
 
-    print("\n=== Public key (PEM) ===")
-    print(public_pem)
-    print("=" * 60)
-    print(f"\nHost it at: {target_url}\n")
-    print("Cloudflare Worker (route the URL above to this Worker):\n")
+    public_pem = PUBLIC_KEY_PATH.read_text()
+    target_url = f"https://{cfg['domain']}/.well-known/appspecific/com.tesla.3p.public-key.pem"
+    print()
+    print(f"Host {PUBLIC_KEY_PATH.name} so it is reachable at:")
+    print(f"  {target_url}")
+    print()
+    print("Cloudflare Worker — create a Worker, route the URL above to it, paste:")
+    print()
     print("  export default {")
     print("    async fetch() {")
     print("      return new Response(`" + public_pem.rstrip() + "\\n`, {")
     print('        headers: { "content-type": "application/x-pem-file" }')
     print("      });")
     print("    }")
-    print("  };\n")
+    print("  };")
+    print()
+    print("Once the URL serves the PEM, run: register")
 
-    input("Press Enter once the PEM is reachable at the URL above...")
 
-    print("Verifying...")
+def cmd_register(_args: argparse.Namespace) -> None:
+    cfg = load_config()
+    if not PUBLIC_KEY_PATH.exists():
+        sys.exit("No public-key.pem. Run: keygen first.")
+
+    public_pem = PUBLIC_KEY_PATH.read_text()
+    target_url = f"https://{cfg['domain']}/.well-known/appspecific/com.tesla.3p.public-key.pem"
+
+    print(f"Verifying {target_url} ...")
     try:
         r = requests.get(target_url, timeout=10)
     except requests.RequestException as e:
         sys.exit(f"Could not reach {target_url}: {e}")
     if r.status_code != 200 or "BEGIN PUBLIC KEY" not in r.text:
         sys.exit(
-            f"PEM not served correctly (status {r.status_code}). "
+            f"PEM not served correctly (status {r.status_code}).\n"
             f"Body starts with: {r.text[:120]!r}"
         )
     if r.text.strip() != public_pem.strip():
-        print("Warning: served PEM differs from the one above. Continuing anyway.")
+        print("WARNING: served PEM differs from local public-key.pem. Continuing anyway.")
     print("PEM reachable.")
 
     audience = base_url(cfg)
-    print("Requesting partner token (client_credentials)...")
+    print("Requesting partner token ...")
     r = requests.post(
         TOKEN_URL,
         data={
@@ -150,7 +143,7 @@ def cmd_register(_args: argparse.Namespace) -> None:
         sys.exit(f"Partner token request failed ({r.status_code}): {r.text}")
     partner_token = r.json()["access_token"]
 
-    print(f"Registering domain {cfg['domain']} with Tesla...")
+    print(f"Registering domain {cfg['domain']} ...")
     r = requests.post(
         f"{audience}/api/1/partner_accounts",
         headers={"Authorization": f"Bearer {partner_token}"},
@@ -160,7 +153,7 @@ def cmd_register(_args: argparse.Namespace) -> None:
     if r.status_code >= 400:
         sys.exit(f"Register failed ({r.status_code}): {r.text}")
     print("Registered.")
-    print("Next: tesla_receipts.py auth")
+    print("Next: auth")
 
 
 def cmd_auth(_args: argparse.Namespace) -> None:
@@ -176,12 +169,14 @@ def cmd_auth(_args: argparse.Namespace) -> None:
             "prompt": "login",
         }
     )
-    print("\nOpen this URL in your browser and log in with your Tesla owner account:\n")
-    print(f"{AUTH_URL}?{qs}\n")
-    print(
-        f"You will be redirected to {cfg['redirect_uri']}?code=...&state=...\n"
-        "(The page may not load — that's fine, just copy the URL from the address bar.)\n"
-    )
+    print()
+    print("Open this URL in your browser, log in with your Tesla owner account:")
+    print()
+    print(f"  {AUTH_URL}?{qs}")
+    print()
+    print(f"You will be redirected to {cfg['redirect_uri']}?code=...&state=...")
+    print("(The page may not load — that's fine, just copy the URL from the address bar.)")
+    print()
     callback = input("Paste the full redirect URL here: ").strip()
     parsed = urllib.parse.urlparse(callback)
     qs_d = urllib.parse.parse_qs(parsed.query)
@@ -191,7 +186,7 @@ def cmd_auth(_args: argparse.Namespace) -> None:
     if not code:
         sys.exit("No 'code' parameter in pasted URL.")
 
-    print("Exchanging code for tokens...")
+    print("Exchanging code for tokens ...")
     r = requests.post(
         TOKEN_URL,
         data={
@@ -215,13 +210,13 @@ def cmd_auth(_args: argparse.Namespace) -> None:
         }
     )
     print(f"Saved tokens to {TOKENS_PATH}")
-    print("Next: tesla_receipts.py fetch")
+    print("Next: fetch")
 
 
 def get_access_token(cfg: dict) -> str:
     tokens = load_tokens()
     if not tokens:
-        sys.exit("Not authenticated. Run: tesla_receipts.py auth")
+        sys.exit("Not authenticated. Run: auth")
     if tokens.get("expires_at", 0) > int(time.time()):
         return tokens["access_token"]
 
@@ -235,10 +230,7 @@ def get_access_token(cfg: dict) -> str:
         timeout=15,
     )
     if r.status_code >= 400:
-        sys.exit(
-            f"Refresh failed ({r.status_code}): {r.text}\n"
-            "Run: tesla_receipts.py auth"
-        )
+        sys.exit(f"Refresh failed ({r.status_code}): {r.text}\nRun: auth")
     body = r.json()
     tokens["access_token"] = body["access_token"]
     if "refresh_token" in body:
@@ -329,7 +321,7 @@ def to_row(rec: dict) -> dict:
 def cmd_fetch(args: argparse.Namespace) -> None:
     cfg = load_config()
     token = get_access_token(cfg)
-    print("Fetching charging history...")
+    print("Fetching charging history ...")
     records = fetch_history(cfg, token, vin=args.vin, since=args.since)
     print(f"Got {len(records)} sessions.")
 
@@ -343,6 +335,8 @@ def cmd_fetch(args: argparse.Namespace) -> None:
         "idle_fees",
     ]
     out_path = Path(args.out)
+    if not out_path.is_absolute():
+        out_path = SCRIPT_DIR / out_path
     with out_path.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fieldnames)
         w.writeheader()
@@ -354,18 +348,16 @@ def cmd_fetch(args: argparse.Namespace) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description="Tesla charging receipts -> CSV")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("init", help="create the config file interactively")
-    sub.add_parser("register", help="generate keypair and register your domain")
+    sub.add_parser("keygen", help="generate EC keypair and write public-key.pem")
+    sub.add_parser("register", help="register your domain with Tesla (one-time)")
     sub.add_parser("auth", help="run the OAuth authorization-code flow")
     f = sub.add_parser("fetch", help="fetch charging history -> CSV")
     f.add_argument("--out", default="receipts.csv", help="output CSV path")
     f.add_argument("--vin", default=None, help="filter to one VIN")
-    f.add_argument(
-        "--since", default=None, help="ISO datetime, e.g. 2024-01-01T00:00:00Z"
-    )
+    f.add_argument("--since", default=None, help="ISO datetime, e.g. 2024-01-01T00:00:00Z")
     args = p.parse_args()
     {
-        "init": cmd_init,
+        "keygen": cmd_keygen,
         "register": cmd_register,
         "auth": cmd_auth,
         "fetch": cmd_fetch,

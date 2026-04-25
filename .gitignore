@@ -1,5 +1,18 @@
+# Local secrets — never commit
+credentials.json
+private_key.pem
+public-key.pem
+tokens.json
+
+# Output
+receipts.csv
+*.csv
+
+# Python
 __pycache__/
 *.pyc
-venv/
 .venv/
-receipts.csv
+venv/
+
+# macOS
+.DS_Store

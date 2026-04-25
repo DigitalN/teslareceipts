@@ -4,6 +4,8 @@ Bulk-download your Tesla charging receipts to a CSV via the Tesla Fleet API.
 
 CSV columns: `start_date, time, location, kwh, total_cost, price_per_kwh, idle_fees`
 
+Mac-friendly: every step is a double-clickable `.command` file. No terminal commands required.
+
 ## Prerequisites
 
 A Tesla developer app at https://developer.tesla.com with:
@@ -14,39 +16,63 @@ A Tesla developer app at https://developer.tesla.com with:
 - **Grant Types**: Authorization Code and Machine-to-Machine
 - A `client_id` and `client_secret`
 
-You also need to be able to host one static file at
+You also need the ability to host one static file at
 `https://<your-domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`
-during the one-time `register` step (Cloudflare Worker works great — the
-`register` command prints a copy-paste snippet).
+once during the `register` step. A Cloudflare Worker works great — `keygen.command`
+prints a copy-paste snippet.
 
-## Install
+## First-time setup (about 5 minutes)
 
-```sh
-pip install -r requirements.txt
-```
+1. **Double-click `setup.command`**
+   Creates a Python virtualenv, installs dependencies, copies
+   `credentials.example.json` → `credentials.json`, and opens it in your editor.
+   Fill in `client_id` and `client_secret`, save the file.
 
-## First-time setup
+2. **Double-click `keygen.command`**
+   Generates an EC keypair on your Mac. Writes:
+   - `private_key.pem` — keep secret, stays on your Mac (gitignored)
+   - `public-key.pem` — this is the file you host
+   It also prints a Cloudflare Worker snippet you can paste directly. Set up the
+   Worker (or upload the `.pem` file to your static site) so this URL serves it:
+   `https://martinot.ca/.well-known/appspecific/com.tesla.3p.public-key.pem`
 
-```sh
-python tesla_receipts.py init       # writes ~/.teslareceipts/config.json
-python tesla_receipts.py register   # generates keypair, prints PEM, registers your domain
-python tesla_receipts.py auth       # browser login, paste redirect URL back
-```
+3. **Double-click `register.command`**
+   Verifies the PEM is reachable, then registers your domain with Tesla. One-time.
+   (After this succeeds you can take the Worker down if you want — Tesla doesn't
+   re-fetch the PEM for read-only use.)
+
+4. **Double-click `auth.command`**
+   Prints a Tesla login URL. Open it in your browser, log in, and you'll be
+   redirected to `https://martinot.ca/tesla?code=...&state=...`. The page may
+   not load — that's fine, just copy the URL from the address bar and paste it
+   back into the terminal window.
 
 ## Daily use
 
+**Double-click `fetch.command`** — writes `receipts.csv` next to the script.
+
+The refresh token is cached in `tokens.json` so future fetches need no further
+interaction.
+
+## Files
+
+Committed:
+- `tesla_receipts.py` — the actual script
+- `*.command` — Mac launchers
+- `requirements.txt`
+- `credentials.example.json`
+
+Created locally, gitignored:
+- `credentials.json` — your client_id/secret
+- `private_key.pem` — keypair private half
+- `public-key.pem` — keypair public half (the file you host)
+- `tokens.json` — OAuth tokens
+- `receipts.csv` — output
+- `.venv/` — Python virtualenv
+
+## Power-user terminal use (optional)
+
 ```sh
-python tesla_receipts.py fetch                       # writes ./receipts.csv
-python tesla_receipts.py fetch --out ~/charges.csv
-python tesla_receipts.py fetch --since 2024-01-01T00:00:00Z
-python tesla_receipts.py fetch --vin 5YJ...
+.venv/bin/python tesla_receipts.py fetch --since 2024-01-01T00:00:00Z
+.venv/bin/python tesla_receipts.py fetch --vin 5YJ... --out ~/charges.csv
 ```
-
-The refresh token is cached in `~/.teslareceipts/tokens.json`, so subsequent
-`fetch` runs need no further interaction.
-
-## Files written
-
-- `~/.teslareceipts/config.json` — client_id, client_secret, domain, redirect_uri, region
-- `~/.teslareceipts/tokens.json` — access + refresh token
-- `~/.teslareceipts/private_key.pem` / `public_key.pem` — partner-registration keypair
