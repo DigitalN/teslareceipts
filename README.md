@@ -8,73 +8,113 @@ Mac-friendly: every step is a double-clickable `.command` file. No terminal comm
 
 ## Prerequisites
 
-A Tesla developer app at https://developer.tesla.com with:
+1. **A Tesla developer app at https://developer.tesla.com**, configured with:
+   - **Allowed Origin**: `https://<your-domain>`
+   - **Allowed Redirect URI**: any URL on that origin (e.g. `https://<your-domain>/tesla`)
+   - **API**: Vehicle Charging Management
+   - **Grant Types**: Authorization Code and Machine-to-Machine
 
-- **Allowed Origin**: `https://martinot.ca` (your domain)
-- **Allowed Redirect URI**: `https://martinot.ca/tesla` (or any URL on that origin)
-- **API**: Vehicle Charging Management
-- **Grant Types**: Authorization Code and Machine-to-Machine
-- A `client_id` and `client_secret`
+   You'll be issued a `client_id` and `client_secret`.
 
-You also need the ability to host one static file at
-`https://<your-domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`
-once during the register step. A Cloudflare Worker works great — `2-keygen.command`
-prints a copy-paste snippet.
+2. **A way to host one static file** at
+   `https://<your-domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`.
+   For Astro (or any static site on Cloudflare Pages), just drop the file in
+   `public/.well-known/appspecific/` of your site repo and push — Cloudflare
+   serves anything under `public/` byte-for-byte at the matching URL.
 
-## First-time setup (about 5 minutes)
+3. **Python 3** (macOS already has it). If `python3 --version` works in
+   Terminal, you're set.
 
-Run the launchers in order — they're numbered.
+## First-time setup
 
-1. **Double-click `1-setup.command`**
-   Creates a Python virtualenv, installs dependencies, copies
-   `credentials.example.json` → `credentials.json`, and opens it in your editor.
-   Fill in `client_id` and `client_secret`, save the file.
+Run the numbered launchers in order. Each pauses at the end with
+"Press any key to close..." so any error stays on screen.
 
-2. **Double-click `2-keygen.command`**
-   Generates an EC keypair on your Mac. Writes:
-   - `private_key.pem` — keep secret, stays on your Mac (gitignored)
-   - `com.tesla.3p.public-key.pem` — drop this file into your static site at
-     `public/.well-known/appspecific/com.tesla.3p.public-key.pem` (Astro) or the
-     equivalent path for your framework. It must be reachable at
-     `https://<your-domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`.
+1. **`1-setup.command`** — creates a `.venv`, installs Python deps, copies
+   `credentials.example.json` → `credentials.json`, and opens it. Fill in:
+   ```json
+   {
+     "client_id": "...",
+     "client_secret": "...",
+     "domain": "your-domain.tld",
+     "redirect_uri": "https://your-domain.tld/tesla",
+     "region": "na"
+   }
+   ```
+   Region is `na` for North America/Asia-Pacific, `eu` for Europe/MEA. Save.
 
-3. **Double-click `3-register.command`**
-   Verifies the PEM is reachable, then registers your domain with Tesla. One-time.
-   (After this succeeds you can take the Worker down if you want — Tesla doesn't
-   re-fetch the PEM for read-only use.)
+2. **`2-keygen.command`** — generates an EC keypair on your Mac:
+   - `private_key.pem` — secret, stays local (gitignored)
+   - `com.tesla.3p.public-key.pem` — copy this file into your static-site repo
+     at `public/.well-known/appspecific/com.tesla.3p.public-key.pem`, commit,
+     push, wait for the deploy. Verify in a browser:
+     `https://<your-domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`
+     should show text starting with `-----BEGIN PUBLIC KEY-----`.
 
-4. **Double-click `4-auth.command`**
-   Prints a Tesla login URL. Open it in your browser, log in, and you'll be
-   redirected to `https://martinot.ca/tesla?code=...&state=...`. The page may
-   not load — that's fine, just copy the URL from the address bar and paste it
-   back into the terminal window.
+3. **`3-register.command`** — verifies the PEM URL is reachable and registers
+   your domain with Tesla. One-time per region.
+
+4. **`4-auth.command`** — prints a Tesla login URL. Copy it into your browser,
+   log in, and Tesla redirects you to `<redirect_uri>?code=...&state=...`. The
+   page itself may 522 / fail to load — that's expected if nothing on your
+   domain handles `/tesla`. **The auth code is in the address bar regardless.**
+   Copy the full URL from the browser address bar and paste it back into the
+   still-open terminal window.
+
+   Auth codes are single-use and expire in ~30 seconds. If anything errors,
+   redo the browser login from scratch.
 
 ## Daily use
 
-**Double-click `5-fetch.command`** — writes `receipts.csv` next to the script.
-
-The refresh token is cached in `tokens.json` so future fetches need no further
-interaction.
+**`5-fetch.command`** — writes `receipts.csv` next to the script. The refresh
+token is cached in `tokens.json`, so future fetches need no interaction.
 
 ## Files
 
 Committed:
-- `tesla_receipts.py` — the actual script
-- `*.command` — Mac launchers
-- `requirements.txt`
-- `credentials.example.json`
+- `tesla_receipts.py` — the script
+- `1-setup.command` … `5-fetch.command` — Mac launchers
+- `requirements.txt` — Python dependencies
+- `credentials.example.json` — template
 
 Created locally, gitignored:
-- `credentials.json` — your client_id/secret
+- `credentials.json` — your `client_id` / `client_secret`
 - `private_key.pem` — keypair private half
 - `com.tesla.3p.public-key.pem` — keypair public half (the file you host)
-- `tokens.json` — OAuth tokens
+- `tokens.json` — OAuth access + refresh tokens
 - `receipts.csv` — output
 - `.venv/` — Python virtualenv
 
 ## Power-user terminal use (optional)
 
 ```sh
+.venv/bin/python tesla_receipts.py fetch                              # ./receipts.csv
 .venv/bin/python tesla_receipts.py fetch --since 2024-01-01T00:00:00Z
 .venv/bin/python tesla_receipts.py fetch --vin 5YJ... --out ~/charges.csv
 ```
+
+Subcommands: `keygen`, `register`, `auth`, `fetch`.
+
+## Troubleshooting
+
+- **`Not authenticated. Run: 4-auth.command`** when running `5-fetch.command` —
+  step 4 didn't actually save tokens. Re-run `4-auth.command` and watch for the
+  error message before pressing a key.
+- **`Token exchange failed (400): ... invalid_grant`** — the code is already
+  used or has expired (~30 second window). Restart `4-auth.command` for a fresh
+  code.
+- **`State mismatch — restart auth.`** — you pasted a callback URL from an
+  earlier run of `4-auth.command`. Each run generates a fresh state value;
+  always use the URL from the most recent run.
+- **`PEM not served correctly`** from `3-register.command` — Tesla can't fetch
+  your public key. Open the URL in a browser to confirm it serves the PEM. Make
+  sure the file is in `public/.well-known/appspecific/` (Astro) or the
+  static-asset folder for your framework, and that the deploy has finished.
+
+## Under the hood
+
+Calls `GET /api/1/dx/charging/history` (paginated, `pageSize=50`) on
+`fleet-api.prd.{na,eu}.vn.cloud.tesla.com`. Scope: `vehicle_charging_cmds`.
+For each session it pulls `siteLocationName`, `chargeStartDateTime`, and the
+`fees[]` array; `kwh` and the per-kWh price come from the `CHARGING` fee row,
+`idle_fees` from the `IDLE_FEE` row, `total_cost` is the sum across all fees.
