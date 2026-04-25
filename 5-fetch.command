@@ -2,7 +2,7 @@
 set -e
 cd "$(dirname "$0")"
 if [ ! -d .venv ]; then
-  echo "Run setup.command first."
+  echo "Run 1-setup.command first."
   read -n 1 -s -r -p "Press any key to close..."
   exit 1
 fi

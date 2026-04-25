@@ -23,7 +23,7 @@ if [ ! -f credentials.json ]; then
   cp credentials.example.json credentials.json
   echo
   echo "Created credentials.json — opening it now."
-  echo "Fill in client_id and client_secret, save, then run keygen.command."
+  echo "Fill in client_id and client_secret, save, then run 2-keygen.command."
   open -t credentials.json
 else
   echo "credentials.json already exists — leaving as-is."

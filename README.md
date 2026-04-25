@@ -18,17 +18,19 @@ A Tesla developer app at https://developer.tesla.com with:
 
 You also need the ability to host one static file at
 `https://<your-domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`
-once during the `register` step. A Cloudflare Worker works great — `keygen.command`
+once during the register step. A Cloudflare Worker works great — `2-keygen.command`
 prints a copy-paste snippet.
 
 ## First-time setup (about 5 minutes)
 
-1. **Double-click `setup.command`**
+Run the launchers in order — they're numbered.
+
+1. **Double-click `1-setup.command`**
    Creates a Python virtualenv, installs dependencies, copies
    `credentials.example.json` → `credentials.json`, and opens it in your editor.
    Fill in `client_id` and `client_secret`, save the file.
 
-2. **Double-click `keygen.command`**
+2. **Double-click `2-keygen.command`**
    Generates an EC keypair on your Mac. Writes:
    - `private_key.pem` — keep secret, stays on your Mac (gitignored)
    - `public-key.pem` — this is the file you host
@@ -36,12 +38,12 @@ prints a copy-paste snippet.
    Worker (or upload the `.pem` file to your static site) so this URL serves it:
    `https://martinot.ca/.well-known/appspecific/com.tesla.3p.public-key.pem`
 
-3. **Double-click `register.command`**
+3. **Double-click `3-register.command`**
    Verifies the PEM is reachable, then registers your domain with Tesla. One-time.
    (After this succeeds you can take the Worker down if you want — Tesla doesn't
    re-fetch the PEM for read-only use.)
 
-4. **Double-click `auth.command`**
+4. **Double-click `4-auth.command`**
    Prints a Tesla login URL. Open it in your browser, log in, and you'll be
    redirected to `https://martinot.ca/tesla?code=...&state=...`. The page may
    not load — that's fine, just copy the URL from the address bar and paste it
@@ -49,7 +51,7 @@ prints a copy-paste snippet.
 
 ## Daily use
 
-**Double-click `fetch.command`** — writes `receipts.csv` next to the script.
+**Double-click `5-fetch.command`** — writes `receipts.csv` next to the script.
 
 The refresh token is cached in `tokens.json` so future fetches need no further
 interaction.

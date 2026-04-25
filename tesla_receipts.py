@@ -101,13 +101,13 @@ def cmd_keygen(_args: argparse.Namespace) -> None:
     print("    }")
     print("  };")
     print()
-    print("Once the URL serves the PEM, run: register")
+    print("Once the URL serves the PEM, run: 3-register.command")
 
 
 def cmd_register(_args: argparse.Namespace) -> None:
     cfg = load_config()
     if not PUBLIC_KEY_PATH.exists():
-        sys.exit("No public-key.pem. Run: keygen first.")
+        sys.exit("No public-key.pem. Run: 2-keygen.command first.")
 
     public_pem = PUBLIC_KEY_PATH.read_text()
     target_url = f"https://{cfg['domain']}/.well-known/appspecific/com.tesla.3p.public-key.pem"
@@ -153,7 +153,7 @@ def cmd_register(_args: argparse.Namespace) -> None:
     if r.status_code >= 400:
         sys.exit(f"Register failed ({r.status_code}): {r.text}")
     print("Registered.")
-    print("Next: auth")
+    print("Next: 4-auth.command")
 
 
 def cmd_auth(_args: argparse.Namespace) -> None:
@@ -210,13 +210,13 @@ def cmd_auth(_args: argparse.Namespace) -> None:
         }
     )
     print(f"Saved tokens to {TOKENS_PATH}")
-    print("Next: fetch")
+    print("Next: 5-fetch.command")
 
 
 def get_access_token(cfg: dict) -> str:
     tokens = load_tokens()
     if not tokens:
-        sys.exit("Not authenticated. Run: auth")
+        sys.exit("Not authenticated. Run: 4-auth.command")
     if tokens.get("expires_at", 0) > int(time.time()):
         return tokens["access_token"]
 
@@ -230,7 +230,7 @@ def get_access_token(cfg: dict) -> str:
         timeout=15,
     )
     if r.status_code >= 400:
-        sys.exit(f"Refresh failed ({r.status_code}): {r.text}\nRun: auth")
+        sys.exit(f"Refresh failed ({r.status_code}): {r.text}\nRun: 4-auth.command")
     body = r.json()
     tokens["access_token"] = body["access_token"]
     if "refresh_token" in body:
