@@ -1,7 +1,7 @@
 # Local secrets — never commit
 credentials.json
 private_key.pem
-public-key.pem
+com.tesla.3p.public-key.pem
 tokens.json
 
 # Output

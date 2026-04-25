@@ -19,7 +19,7 @@ SCRIPT_DIR = Path(__file__).parent.resolve()
 CREDENTIALS_PATH = SCRIPT_DIR / "credentials.json"
 TOKENS_PATH = SCRIPT_DIR / "tokens.json"
 PRIVATE_KEY_PATH = SCRIPT_DIR / "private_key.pem"
-PUBLIC_KEY_PATH = SCRIPT_DIR / "public-key.pem"
+PUBLIC_KEY_PATH = SCRIPT_DIR / "com.tesla.3p.public-key.pem"
 
 AUTH_URL = "https://auth.tesla.com/oauth2/v3/authorize"
 TOKEN_URL = "https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token"
@@ -85,29 +85,21 @@ def cmd_keygen(_args: argparse.Namespace) -> None:
         print(f"Wrote {PRIVATE_KEY_PATH} (keep secret)")
         print(f"Wrote {PUBLIC_KEY_PATH}  (host this)")
 
-    public_pem = PUBLIC_KEY_PATH.read_text()
     target_url = f"https://{cfg['domain']}/.well-known/appspecific/com.tesla.3p.public-key.pem"
     print()
-    print(f"Host {PUBLIC_KEY_PATH.name} so it is reachable at:")
+    print(f"Copy {PUBLIC_KEY_PATH.name} into your static-site repo at:")
+    print("  public/.well-known/appspecific/com.tesla.3p.public-key.pem")
+    print("(Astro/most static frameworks: anything under public/ is served at the matching URL.)")
+    print()
+    print("Then commit + push that repo. Once this URL serves the PEM,")
     print(f"  {target_url}")
-    print()
-    print("Cloudflare Worker — create a Worker, route the URL above to it, paste:")
-    print()
-    print("  export default {")
-    print("    async fetch() {")
-    print("      return new Response(`" + public_pem.rstrip() + "\\n`, {")
-    print('        headers: { "content-type": "application/x-pem-file" }')
-    print("      });")
-    print("    }")
-    print("  };")
-    print()
-    print("Once the URL serves the PEM, run: 3-register.command")
+    print("run: 3-register.command")
 
 
 def cmd_register(_args: argparse.Namespace) -> None:
     cfg = load_config()
     if not PUBLIC_KEY_PATH.exists():
-        sys.exit("No public-key.pem. Run: 2-keygen.command first.")
+        sys.exit(f"No {PUBLIC_KEY_PATH.name}. Run: 2-keygen.command first.")
 
     public_pem = PUBLIC_KEY_PATH.read_text()
     target_url = f"https://{cfg['domain']}/.well-known/appspecific/com.tesla.3p.public-key.pem"
@@ -123,7 +115,7 @@ def cmd_register(_args: argparse.Namespace) -> None:
             f"Body starts with: {r.text[:120]!r}"
         )
     if r.text.strip() != public_pem.strip():
-        print("WARNING: served PEM differs from local public-key.pem. Continuing anyway.")
+        print(f"WARNING: served PEM differs from local {PUBLIC_KEY_PATH.name}. Continuing anyway.")
     print("PEM reachable.")
 
     audience = base_url(cfg)
@@ -348,7 +340,7 @@ def cmd_fetch(args: argparse.Namespace) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description="Tesla charging receipts -> CSV")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("keygen", help="generate EC keypair and write public-key.pem")
+    sub.add_parser("keygen", help="generate EC keypair and write com.tesla.3p.public-key.pem")
     sub.add_parser("register", help="register your domain with Tesla (one-time)")
     sub.add_parser("auth", help="run the OAuth authorization-code flow")
     f = sub.add_parser("fetch", help="fetch charging history -> CSV")

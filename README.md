@@ -33,10 +33,10 @@ Run the launchers in order — they're numbered.
 2. **Double-click `2-keygen.command`**
    Generates an EC keypair on your Mac. Writes:
    - `private_key.pem` — keep secret, stays on your Mac (gitignored)
-   - `public-key.pem` — this is the file you host
-   It also prints a Cloudflare Worker snippet you can paste directly. Set up the
-   Worker (or upload the `.pem` file to your static site) so this URL serves it:
-   `https://martinot.ca/.well-known/appspecific/com.tesla.3p.public-key.pem`
+   - `com.tesla.3p.public-key.pem` — drop this file into your static site at
+     `public/.well-known/appspecific/com.tesla.3p.public-key.pem` (Astro) or the
+     equivalent path for your framework. It must be reachable at
+     `https://<your-domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`.
 
 3. **Double-click `3-register.command`**
    Verifies the PEM is reachable, then registers your domain with Tesla. One-time.
@@ -67,7 +67,7 @@ Committed:
 Created locally, gitignored:
 - `credentials.json` — your client_id/secret
 - `private_key.pem` — keypair private half
-- `public-key.pem` — keypair public half (the file you host)
+- `com.tesla.3p.public-key.pem` — keypair public half (the file you host)
 - `tokens.json` — OAuth tokens
 - `receipts.csv` — output
 - `.venv/` — Python virtualenv
